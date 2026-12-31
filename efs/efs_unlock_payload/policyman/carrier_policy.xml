@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policy name        = "Global Unlocked"
+        policy_ver  = "55.1.99"
+>
+  <initial>
+    <define_fullrat_config>
+      <actions>
+        <rat_capability base="none">
+          <include> G W L 5G </include>
+        </rat_capability>
+        <svc_mode> FULL </svc_mode>
+        <call_mode> NORMAL </call_mode>
+      </actions>
+    </define_fullrat_config>
+
+    <rat_capability_if base="none">
+      <include> G W L 5G </include>
+    </rat_capability_if>
+
+    <boolean_define name="mmcp:e911_volte" initial="true" />
+    <ue_mode> NORMAL </ue_mode>
+    <feature single_sim="normal"> dualmmode </feature>
+    <volte enabled="true" />
+  </initial>
+
+  <if>
+    <any_of>
+      <not> <phone_operating_mode> ONLINE </phone_operating_mode> </not>
+      <not> <have_location /> </not>
+      <not> <have_imsi /> </not>
+    </any_of>
+    <then>
+      <stop />
+    </then>
+  </if>
+
+  <svc_mode> FULL </svc_mode>
+  <rat_capability base="none">
+    <include> G W L 5G </include>
+  </rat_capability>
+  <call_mode> NORMAL </call_mode>
+</policy>

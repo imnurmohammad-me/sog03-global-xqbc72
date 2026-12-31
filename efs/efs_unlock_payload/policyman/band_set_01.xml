@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policy name            = "generic"
+        enabled         = "true"
+        schema_ver      = "1"
+        policy_ver      = "44.2.99"
+>
+ <initial>
+    <rf_band_list ns="global" name="rf_bands_all">
+      <gw_bands base="hardware" />
+      <lte_bands base="hardware" />
+      <tds_bands base="none" />
+      <nr5g_sa_bands base="hardware" />
+      <nr5g_nsa_bands base="hardware" />
+    </rf_band_list>
+
+    <rf_band_list ns="global" name="rf_bands_home">
+      <gw_bands base="hardware" />
+      <lte_bands base="hardware" />
+      <tds_bands base="none" />
+      <nr5g_sa_bands base="hardware" />
+      <nr5g_nsa_bands base="hardware" />
+    </rf_band_list>
+
+    <rf_band_list ns="global" name="rf_bands_roam">
+      <gw_bands base="hardware" />
+      <lte_bands base="hardware" />
+      <tds_bands base="none" />
+      <nr5g_sa_bands base="hardware" />
+      <nr5g_nsa_bands base="hardware" />
+    </rf_band_list>
+
+    <rf_band_list ns="global" name="rf_bands_fcc">
+      <gw_bands base="hardware" />
+      <lte_bands base="hardware" />
+      <tds_bands base="none" />
+      <nr5g_sa_bands base="hardware" />
+      <nr5g_nsa_bands base="hardware" />
+    </rf_band_list>
+ </initial>
+
+ <if>
+    <any_of>
+      <not> <phone_operating_mode> ONLINE </phone_operating_mode> </not>
+      <not> <have_location /> </not>
+    </any_of>
+    <then>
+      <stop />
+    </then>
+ </if>
+
+ <rf_bands list="rf_bands_all" />
+</policy>
