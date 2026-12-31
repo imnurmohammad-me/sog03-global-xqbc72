@@ -121,7 +121,7 @@ EfsTools 0.14 is by JohnBel (https://github.com/JohnBel/EfsTools).
 - This is for the **SOG03 (pdx215, Xperia 1 III)**. Do not run the module on other models; the EFS scripts are model-specific by payload.
 - Bootloader unlock is **not possible** on JP carrier units (verified: `ROOTING_ALLOWED=0`, signed TA without RCK). Root is temporary per boot via DFRoot (Fracture); the KernelSU module only re-applies after each late-load.
 - Always keep the `efs_backup_original` folder and the full partition backup (`modemst1/2`, `fsg`, `fsc`) before changing EFS.
-- Changing region identity may affect carrier-specific features (e.g., FeliCa/Osaifu-Keitai, docomo services). Use at your own risk.
+- Changing region identity may affect carrier-specific features (e.g., FeliCa/Osaifu-Keitai, au/KDDI services). Use at your own risk.
 - Do not redistribute firmware-derived NV binaries; the script expects you to extract them from your own device/firmware.
 
 ## Credits / prior art
