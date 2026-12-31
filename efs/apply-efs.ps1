@@ -39,6 +39,14 @@ if (-not $SkipMbnNv) {
         $src = Join-Path $gDir $sub
         if (Test-Path $src) { Copy-Item -Path $src -Destination $stage -Recurse -Force }
     }
+    # Keep the stock SOG03 mcfg autoselect flag (05). The global MBN carries 00, which
+    # breaks per-SIM database selection on the SOG03 modem.
+    $mcfgStage = Join-Path $stage "nv\item_files\mcfg"
+    if (Test-Path $mcfgStage) {
+        foreach ($f in @("mcfg_autoselect_by_uim__E1FF_F","mcfg_autoselect_by_uim_Subscription01__E1FF_F")) {
+            [IO.File]::WriteAllBytes((Join-Path $mcfgStage $f), [byte[]]@(0x05))
+        }
+    }
 }
 
 # 2. Stage the policyman XMLs with the 81FF mode suffix so permissions match stock policy files
@@ -66,6 +74,22 @@ foreach ($item in @("limited_bands","rat_mask","rat_order","ue_mode","call_mode"
     & $dn $efs deleteFile -p "/policyman/persisted_items/$item" 2>&1
 }
 
+Write-Output "=== PATCHING MCFG SELECTION DATABASE (global fallback + JP customid gate) ==="
+& (Join-Path $PSScriptRoot "patch-mcfg-db.ps1") -ToolsRoot $ToolsRoot
+if ($LASTEXITCODE -ne 0) { Write-Output "ERROR: mcfg patch failed; skipping mcfg upload." } else {
+    $mcfgStage = Join-Path $ToolsRoot "efs_mcfg_stage"
+    Write-Output "=== CLEARING STALE PER-SIM MCFG CACHE (/nv/item_files/mcfg/cards) ==="
+    $cardListing = (& $dn $efs listDirectory -p /nv/item_files/mcfg/cards 2>&1) -join "`n"
+    foreach ($line in ($cardListing -split "`n")) {
+        if ($line -match '^\s*(\S+)\s+\d+\s+b\s+') {
+            $card = $Matches[1]
+            if ($card -ne "[cards]") { & $dn $efs deleteFile -p "/nv/item_files/mcfg/cards/$card" 2>&1 | Out-Null }
+        }
+    }
+    Write-Output "=== UPLOADING PATCHED mcfg_sel_db.xml + mcfg_sw_sel_db_dig ==="
+    & $dn $efs uploadDirectory -i $mcfgStage -o /nv/item_files/mcfg 2>&1
+}
+
 Write-Output "=== VERIFY listDirectory /policyman -r ==="
 & $dn $efs listDirectory -p /policyman -r 2>&1
-Write-Output "Apply complete. Reboot the phone to reload the modem policyman."
+Write-Output "Apply complete. Reboot the phone to reload the modem policyman and MCFG database."

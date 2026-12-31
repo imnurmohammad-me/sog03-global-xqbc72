@@ -1,6 +1,6 @@
 # SOG03 Global XQ-BC72: KernelSU module + EFS payload for Sony Xperia 1 III (SOG03)
 
-Convert a Japanese carrier **Xperia 1 III (SOG03 / pdx215, docomo)** into a **Global XQ-BC72** style device, with VoLTE, 5G, full-band radio policy, camera shutter silence and SD888 thermal tuning.
+Convert a Japanese carrier **Xperia 1 III (SOG03 / pdx215, au/KDDI)** into a **Global XQ-BC72** style device, with VoLTE, 5G, full-band radio policy, camera shutter silence and SD888 thermal tuning.
 
 > **AVB-safe / systemless.** Everything on the Android side runs through KernelSU `resetprop` and settings; nothing touches `system`/`vendor` partitions. Bootloader stays locked.
 
@@ -14,7 +14,8 @@ Author: **windydaz3**
 |---|---|
 | `module/` | KernelSU module `sog03-global-xqbc72` (props, service.sh, helper scripts) |
 | `efs/efs_unlock_payload/policyman/` | Global-unlocked Qualcomm policyman XMLs (all hardware bands, VoLTE on, CA unlocked) |
-| `efs/apply-efs.ps1` | Pushes the policyman XMLs + your extracted global MBN NV payload to EFS over Qualcomm diag (COM port) |
+| `efs/apply-efs.ps1` | Pushes the policyman XMLs, the patched MCFG selection database and your extracted global MBN NV payload to EFS over Qualcomm diag (COM port) |
+| `efs/patch-mcfg-db.ps1` | Patches your dumped stock `mcfg_sel_db.xml` (Japan-gated customid rules, every non-Japanese rule mapped to the global VoLTE MBN) and regenerates `mcfg_sw_sel_db_dig` |
 | `efs/backup-efs.ps1` | Backs up the current EFS (policyman, IMS NV, mcfg, mmode, data profiles) before any change |
 | `efs/restore-efs-original.ps1` | Restores the backup |
 | `efs/efs-sync.ps1` | Sends `EFS2_DIAG_SYNC_NO_WAIT` so the modem flushes EFS RAM to `modemst1/modemst2` |
@@ -41,15 +42,29 @@ Firmware-derived NV binaries are **not** redistributed here. `apply-efs.ps1` rea
   - `perf-max.sh max|cool`
   - `restore-debloat.sh` (re-enables debloated Sony packages)
 
-### EFS side (policyman)
-The stock docomo `carrier_policy.xml` has **no `<volte enabled="true"/>`** (voice domain falls back to CS_ONLY, so calls drop to 2G/3G) and restricts non-Japan MCCs to `G W L` without 5G, plus narrow band lists and MCC/PLMN CA whitelists.
+### EFS side (policyman + MCFG database)
+The stock au (KDDI) firmware is tuned for Japan:
+- `carrier_policy.xml` ("KDDI Subsidized"): the non-Japan rule ("Other Roaming") restricts the RAT to `G W L` (no 5G) and sets `call_mode NORMAL` instead of `VOLTE`.
+- `band_set_01.xml`: only LTE B1/3/4/5/7/11/13/17/18/20/26/28/38/41/42 and NR n28/n77/n78/n257, with no NR list at all for non-Japan roaming.
+- `lte_feature_ca_mcc_01.xml` / `lte_feature_ca_plmn_01.xml`: CA whitelists cover only Japanese networks.
+- `mcfg_sel_db.xml` (Qualcomm MCFG selection database): the four customid-only rules (13 docomo, 7 KDDI, 239 KDDI_SA, 28 SoftBank) are evaluated first and match on the device-static customid alone. A SOG03 always reports customid 7, so every non-Japanese SIM loaded the KDDI Commercial MBN (au IMS settings) and never reached the ROW fallback. The stock ROW fallback also pointed at ROW_Commercial (carrier index 8), a GPS-only MBN with no IMS items. In addition, the stock foreign-carrier rules wrap their IIN and PLMN conditions in `<any_of evaluate_all="true">`, which the modem evaluates as OR, so a shared ICCID IIN prefix matches the wrong carrier: an Airtel/Cirkle Bangladesh SIM (ICCID prefix 894700) matched the Telenor Norway rule (`iin_in 894700` OR `imsi_3gpp_plmn_in 242-01`) and loaded `Telenor_Norway_C` (index 67) instead of a global MBN.
 
 The payload replaces:
-- `/policyman/carrier_policy.xml` → Global Unlocked policy: `G W L 5G` everywhere, `svc_mode FULL`, `call_mode NORMAL`, `volte enabled="true"`.
+- `/policyman/carrier_policy.xml` → Global Unlocked policy: `G W L 5G` everywhere, `svc_mode FULL`, `volte enabled="true"`.
 - `/policyman/band_set_01.xml` → all `base="hardware"` bands for GW / LTE / NR5G SA / NR5G NSA.
 - `/policyman/lte_feature_ca_mcc_01.xml` + `lte_feature_ca_plmn_01.xml` → disabled so native 2CA/3CA/4CA works.
 - Clears `/policyman/persisted_items/*` so the modem recomputes policy on next boot.
-- With the extracted global MBN: `mcfg_autoselect_by_uim=0`, global IMS NV items (`/nv/item_files/ims/*`), mmode domain prefs, data profiles.
+- `/nv/item_files/mcfg/mcfg_sel_db.xml` + `mcfg_sw_sel_db_dig` → patched by `patch-mcfg-db.ps1`:
+  - the four customid-only rules (docomo 13, KDDI 7, KDDI_SA 239, SBM 28) are gated with Japanese IMSI PLMNs (`all_of`), so only a Japanese SIM on those PLMNs keeps the stock Japanese MBNs;
+  - every other `<SelRecord>` in the database, including the ROW fallback, is repointed at the global VoLTE MBN (`GLOBAL/Default_Global/VL/Global/mcfg_sw.mbn`, MCFG carrier index 232 = 0xE8) with `volte="true" vowifi="true"`. Whatever non-Japanese rule the modem matches, the result is always the same global VoLTE MBN, so an IIN/PLMN rule collision can never load another country's MBN;
+  - the carrier index is read from the MBN itself: little-endian u32 at file offset 0x300C (dword 3 of the `MCFG` header at 0x3000), cross-checked against the `MCFG_TRL` trailer.
+- Clears `/nv/item_files/mcfg/cards/*` so the stale per-SIM selection cache is rebuilt.
+- With the extracted global MBN: `mcfg_autoselect_by_uim=05` (stock SOG03 value, the global MBN carries 00), global IMS NV items (`/nv/item_files/ims/*`), mmode domain prefs, data profiles.
+
+### Verified status
+- **VoLTE (Grameenphone, Bangladesh, 470-01), verified 2026-12-30:** after the MCFG patch + reboot the modem loaded `default_global_vl` (per `mcfg_hist_log`), IMS registered over WWAN (`mImsRegistered=true`, VoLTE capability true) and a test call to 121 went `DIALING -> ACTIVE` over IMS (`callTechnologies: [IMS]`) with mobile data off. The IMS PDN stayed up on `rmnet_data1` (IPv6) while user mobile data was off.
+- **VoLTE (Airtel/Cirkle, Bangladesh, 470-02 network / 470-07 IMSI), verified 2026-12-31:** after the all-rules-to-global patch the modem selected `default_global_vl` for this SIM too (`mcfg_hist_log`, per-SIM cache index 0xE8) and LTE attached normally (B3, EARFCN 1399, 20 MHz, CA). After the operator enabled VoLTE on the line, the modem reported `mVopsSupport=2` (was `3` before) and IMS registered over WWAN (`mImsRegistered=true`, capabilities `Voice: true`, `SMS: true`; Video/UT false), an IMS PDN came up on an IPv6 `rmnet_*` interface with user mobile data off, and a test call to 121 went `DIALING -> ACTIVE` over IMS (`callTechnologies: [IMS]`) with mobile data off. Before the operator enabled VoLTE the same SIM gave `UNSOL_VOPS_CHANGED false` and no IMS PDN, confirming the earlier failure was line-side VoLTE provisioning, not MBN selection.
+- **VoWiFi and 5G:** not yet verified on a Bangladesh carrier. Tested on Grameenphone and Airtel/Cirkle only so far.
 
 ---
 
@@ -87,7 +102,8 @@ The choice is stored in `/data/adb/modules/sog03-global-xqbc72/120hz_lock` and r
 2. **Back up first**: `.\backup-efs.ps1 -ToolsRoot C:\sog03-tools`
 3. Extract your global XQ-BC72 `mcfg_sw.mbn` to `C:\sog03-tools\mbns\global_extracted` with EfsTools `extractMbn`.
 4. Apply: `.\apply-efs.ps1 -ToolsRoot C:\sog03-tools`
-5. Reboot the phone so the modem reloads policyman. If VoLTE still does not register, set `ims_operation_mode` to `02` (done by the global MBN NV payload) and reboot again.
+   This uploads the MBN NV + policyman XMLs, runs `patch-mcfg-db.ps1` against your dumped stock `mcfg_sel_db.xml`, clears the per-SIM mcfg cache and uploads the patched database + digest.
+5. Reboot the phone. The modem re-runs MCFG selection and policyman. To confirm the new MBN, read `/nv/item_files/mcfg/mcfg_hist_log` with EfsTools; the newest run name should read `default_global_vl`.
 6. To revert: `.\restore-efs-original.ps1 -ToolsRoot C:\sog03-tools`, then reboot.
 
 Tools expected under `C:\sog03-tools`:
