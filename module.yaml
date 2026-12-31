@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/KernelSU-Modules/tools/main/schemas/module.schema.json
+schemaVersion: 1
+id: sog03-global-xqbc72
+name: SOG03 Global XQ-BC72
+summary: Systemless global XQ-BC72 conversion for Sony Xperia 1 III (SOG03) with VoLTE/5G full-band policy unlock, shutter silence, optional 120Hz lock and SD888 thermal tuning.
+description: README.md
+license: MIT
+homepage: https://github.com/imnurmohammad-me/sog03-global-xqbc72
+support: https://xdaforums.com/t/sog03-xperia-1-iii-docomo-global-xq-bc72-kernelsu-module-efs-volte-5g-band-unlock.4815905/
+tags:
+  - sony
+  - xperia
+  - volte
+  - 5g
+  - band-unlock
+  - thermal
+authors:
+  - name: windydaz3
+compatibility:
+  architectures:
+    - arm64-v8a
